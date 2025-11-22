@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI數位賦能課程報名表</title>
+    <!-- 引入 Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 設定字體為 Inter，用於更好的數位風格顯示 */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        
+        :root {
+            /* 模擬亮色迪士尼/數位風格的配色 */
+            --color-primary: #5A67D8; /* 藍紫色 */
+            --color-secondary: #FF69B4; /* 亮粉紅 */
+            --color-accent: #38B2AC; /* 湖水綠 */
+            --color-background: #E0F7FA; /* 極淺藍 (數位底色) */
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #FFD1E3 0%, #BFE7F5 50%, #FFD1A6 100%); /* 亮色海報背景 */
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 1rem;
+        }
+
+        /* 液態玻璃效果 */
+        .liquid-glass-card {
+            background-color: rgba(255, 255, 255, 0.5); /* 半透明白色 */
+            backdrop-filter: blur(15px) saturate(180%);
+            -webkit-backdrop-filter: blur(15px) saturate(180%);
+            border: 2px solid rgba(255, 255, 255, 0.6);
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+            transition: transform 0.3s ease-in-out;
+        }
+
+        .liquid-glass-card:hover {
+             transform: translateY(-5px);
+        }
+
+        /* 儀表板 Bar 樣式 */
+        .progress-bar {
+            height: 100%;
+            border-radius: 9999px;
+            transition: width 0.5s ease-out;
+        }
+
+        /* 響應式佈局調整 */
+        @media (max-width: 768px) {
+            .grid-cols-3-responsive {
+                grid-template-columns: repeat(1, minmax(0, 1fr));
+            }
+        }
+    </style>
+    <script>
+        // 報名資料的模擬儲存和管理
+        const COURSE_LIMIT = 10;
+        const DEADLINE_DATE = new Date('2025-11-26T12:00:00'); // 截止日期: 114年11月26日中午12:00
+        const GAS_URL = 'https://script.google.com/macros/s/AKfycbwp2E-M8dCNZgE3ywi__xkjCPW6Q70nl8tgj-BuXMHBi9ntVEjasFFdSz4X9vc4S7nYGQ/exec'; // 請替換成您的 Google Apps Script Web App URL
+
+        /**
+         * 從 localStorage 讀取模擬的報名數據。
+         * 初始值為空陣列。
+         */
+        function getEnrollments() {
+            try {
+                const data = localStorage.getItem('ai_course_enrollments');
+                return data ? JSON.parse(data) : [];
+            } catch (e) {
+                console.error('讀取報名數據失敗:', e);
+                return [];
+            }
+        }
+
+        /**
+         * 將新的報名數據存入 localStorage。
+         * @param {Object} formData - 報名表單資料
+         */
+        function saveEnrollment(formData) {
+            const enrollments = getEnrollments();
+            enrollments.push(formData);
+            localStorage.setItem('ai_course_enrollments', JSON.stringify(enrollments));
+        }
+
+        /**
+         * 計算並更新儀表板數據
+         */
+        function updateDashboards() {
+            const enrollments = getEnrollments();
+            const courseOptions = ['A簡報', 'B影片', 'C研究'];
+            const roleOptions = ['醫師', '護理師', '藥師', '行政'];
+
+            // 1. 課程報名人數統計
+            const courseCounts = courseOptions.reduce((acc, option) => {
+                acc[option] = enrollments.filter(e => e['課程選項'] === option).length;
+                return acc;
+            }, {});
+
+            // 2. 職稱報名人數統計
+            const roleCounts = roleOptions.reduce((acc, option) => {
+                acc[option] = enrollments.filter(e => e['職稱選項'] === option).length;
+                return acc;
+            }, {});
+            
+            // 3. 渲染課程儀表板
+            courseOptions.forEach(course => {
+                const count = courseCounts[course];
+                const percentage = (count / COURSE_LIMIT) * 100;
+                const remaining = COURSE_LIMIT - count;
+                const progressBar = document.getElementById(`course-bar-${course}`);
+                const countSpan = document.getElementById(`course-count-${course}`);
+                const remainingSpan = document.getElementById(`course-remaining-${course}`);
+
+                if (progressBar) {
+                    progressBar.style.width = `${Math.min(percentage, 100)}%`;
+                    progressBar.style.backgroundColor = count >= COURSE_LIMIT ? 'var(--color-secondary)' : 'var(--color-primary)';
+                }
+                if (countSpan) countSpan.textContent = count;
+                if (remainingSpan) {
+                    remainingSpan.textContent = remaining > 0 ? remaining : '額滿';
+                    remainingSpan.classList.toggle('text-red-600', remaining <= 0);
+                }
+            });
+
+            // 4. 渲染職稱儀表板 (動態顯示，不需要限額)
+            const totalRoles = Object.values(roleCounts).reduce((a, b) => a + b, 0) || 1; // 避免除以零
+            const rolesContainer = document.getElementById('role-dashboard-content');
+            rolesContainer.innerHTML = ''; // 清空舊內容
+            roleOptions.forEach(role => {
+                const count = roleCounts[role];
+                const percentage = (count / totalRoles) * 100;
+                
+                const roleElement = document.createElement('div');
+                roleElement.className = 'mb-2';
+                roleElement.innerHTML = `
+                    <div class="flex justify-between text-sm font-medium text-gray-700">
+                        <span>${role}</span>
+                        <span>${count} 人 (${percentage.toFixed(0)}%)</span>
+                    </div>
+                    <div class="w-full bg-gray-200 rounded-full h-2.5">
+                        <div class="progress-bar h-2.5 bg-green-500" style="width: ${percentage}%;"></div>
+                    </div>
+                `;
+                rolesContainer.appendChild(roleElement);
+            });
+        }
+
+        /**
+         * 處理表單提交
+         * @param {Event} event - 提交事件
+         */
+        async function handleSubmit(event) {
+            event.preventDefault();
+            const form = event.target;
+            const statusMessage = document.getElementById('status-message');
+            const submitButton = document.getElementById('submit-button');
+            const formData = new FormData(form);
+            const payload = {};
+
+            // 檢查是否已過截止日期
+            if (new Date() > DEADLINE_DATE) {
+                 showMessage('報名已截止 (114年11月26日 中午12:00)。', false);
+                 return;
+            }
+
+            // 檢查選擇的課程是否額滿
+            const selectedCourse = formData.get('課程選項');
+            const enrollments = getEnrollments();
+            const currentCount = enrollments.filter(e => e['課程選項'] === selectedCourse).length;
+
+            if (currentCount >= COURSE_LIMIT) {
+                showMessage(`抱歉，【${selectedCourse}】課程人數已額滿。`, false);
+                return;
+            }
+
+            // 構建 JSON Payload (使用提供的中文 Key)
+            formData.forEach((value, key) => {
+                payload[key] = value;
+            });
+
+            // 轉換為 JSON 字串
+            const jsonString = JSON.stringify(payload);
+            
+            // 禁用按鈕並顯示載入中
+            submitButton.disabled = true;
+            submitButton.textContent = '送出中...';
+            statusMessage.textContent = '';
+            statusMessage.classList.remove('text-green-600', 'text-red-600');
+
+            try {
+                // *** 關鍵穩定性要求：使用 text/plain 以避免 CORS 錯誤 ***
+                const response = await fetch(GAS_URL, {
+                    method: 'POST',
+                    mode: 'no-cors', // 必須使用 no-cors 模式來配合 text/plain
+                    headers: {
+                        // 依照要求，設定 Content-Type 為 text/plain
+                        'Content-Type': 'text/plain;charset=utf-8', 
+                    },
+                    body: jsonString // 直接傳送 JSON 字串
+                });
+
+                // 因為使用 mode: 'no-cors'，response.ok 無法檢查。
+                // 實務上 GAS 成功會回傳 302/200，但 no-cors 模式下瀏覽器會隱藏真實狀態。
+                // 這裡我們假設 fetch 成功完成 (沒有網路錯誤) 即為成功，並在前端模擬儲存。
+
+                // 模擬成功並更新儀表板
+                saveEnrollment(payload);
+                updateDashboards();
+                form.reset();
+                
+                showMessage('報名成功！您的資料已送出。', true);
+
+            } catch (error) {
+                console.error('Fetch error:', error);
+                showMessage('報名失敗：網路或伺服器錯誤。請稍後再試。', false);
+            } finally {
+                submitButton.disabled = false;
+                submitButton.textContent = '送出報名';
+            }
+        }
+        
+        /**
+         * 顯示成功或失敗訊息
+         * @param {string} message - 訊息內容
+         * @param {boolean} isSuccess - 是否為成功訊息
+         */
+        function showMessage(message, isSuccess) {
+            const statusMessage = document.getElementById('status-message');
+            statusMessage.textContent = message;
+            statusMessage.classList.remove('text-green-600', 'text-red-600');
+            statusMessage.classList.add(isSuccess ? 'text-green-600' : 'text-red-600');
+        }
+
+        /**
+         * 日期時間倒數計時器
+         */
+        function updateDeadlineCountdown() {
+            const now = new Date();
+            const diff = DEADLINE_DATE.getTime() - now.getTime();
+            const countdownEl = document.getElementById('deadline-countdown');
+
+            if (diff <= 0) {
+                countdownEl.textContent = '報名已截止！';
+                countdownEl.classList.add('text-red-600');
+                return;
+            }
+
+            const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+            const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+            const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+            const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+
+            countdownEl.textContent = `${days} 天 ${hours} 小時 ${minutes} 分 ${seconds} 秒`;
+            countdownEl.classList.remove('text-red-600');
+        }
+
+        // 頁面載入完成後初始化
+        window.onload = function() {
+            // 設置表單提交事件
+            const registrationForm = document.getElementById('registration-form');
+            if (registrationForm) {
+                registrationForm.addEventListener('submit', handleSubmit);
+            }
+
+            // 立即更新儀表板和倒數計時器
+            updateDashboards();
+            updateDeadlineCountdown();
+
+            // 設定計時器每秒更新
+            setInterval(updateDeadlineCountdown, 1000);
+            
+            // 也可以定期更新儀表板，以防有多個用戶在同一瀏覽器中報名 (雖然模擬情境下不常見)
+            // setInterval(updateDashboards, 5000); 
+        };
+    </script>
+</head>
+<body>
+
+    <!-- 主容器：置中、響應式最大寬度 -->
+    <div class="max-w-4xl w-full p-6 md:p-10 liquid-glass-card shadow-2xl">
+        <h1 class="text-4xl font-extrabold text-gray-800 mb-6 text-center" style="color: var(--color-primary);">AI數位賦能課程</h1>
+        
+        <!-- 課程活動資訊區塊 -->
+        <div class="mb-8 p-4 bg-white/40 rounded-lg shadow-inner">
+            <h2 class="text-xl font-bold mb-3 text-gray-700 border-b pb-2" style="color: var(--color-accent);">活動資訊</h2>
+            <div class="grid grid-cols-3 gap-4 text-sm font-medium">
+                <p><strong>日期:</strong> <span class="text-gray-600">114年11月24日</span></p>
+                <p><strong>時間:</strong> <span class="text-gray-600">上午10:00-12:00</span></p>
+                <p><strong>地點:</strong> <span class="text-gray-600">國際會議廳</span></p>
+            </div>
+        </div>
+
+        <!-- 儀表板與倒數計時器區域 -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+            
+            <!-- 報名截止倒數計時器 -->
+            <div class="p-5 bg-white/40 rounded-xl shadow-lg">
+                <h3 class="text-lg font-bold text-gray-700 mb-2">報名截止倒數</h3>
+                <p id="deadline-countdown" class="text-2xl font-mono text-center py-2 border-dashed border-2 border-gray-400 rounded-lg" style="color: var(--color-secondary);">
+                    載入中...
+                </p>
+                <p class="text-xs text-center text-gray-500 mt-1">截止日期：114年11月26日 中午12:00</p>
+            </div>
+
+            <!-- 總報名儀表板 (簡潔) -->
+            <div class="p-5 bg-white/40 rounded-xl shadow-lg">
+                <h3 class="text-lg font-bold text-gray-700 mb-2">課程報名人數概況 (限額: 10人/每項)</h3>
+                <div id="course-dashboard-content" class="space-y-3">
+                    <!-- 課程 A -->
+                    <div class="mb-2">
+                        <div class="flex justify-between text-sm font-medium text-gray-700">
+                            <span>A 簡報</span>
+                            <span>已報名: <span id="course-count-A簡報">0</span> 人 | 剩餘: <span id="course-remaining-A簡報">10</span></span>
+                        </div>
+                        <div class="w-full bg-gray-200 rounded-full h-3">
+                            <div id="course-bar-A簡報" class="progress-bar h-3" style="background-color: var(--color-primary); width: 0%;"></div>
+                        </div>
+                    </div>
+                    <!-- 課程 B -->
+                    <div class="mb-2">
+                        <div class="flex justify-between text-sm font-medium text-gray-700">
+                            <span>B 影片</span>
+                            <span>已報名: <span id="course-count-B影片">0</span> 人 | 剩餘: <span id="course-remaining-B影片">10</span></span>
+                        </div>
+                        <div class="w-full bg-gray-200 rounded-full h-3">
+                            <div id="course-bar-B影片" class="progress-bar h-3" style="background-color: var(--color-primary); width: 0%;"></div>
+                        </div>
+                    </div>
+                    <!-- 課程 C -->
+                    <div class="mb-2">
+                        <div class="flex justify-between text-sm font-medium text-gray-700">
+                            <span>C 研究</span>
+                            <span>已報名: <span id="course-count-C研究">0</span> 人 | 剩餘: <span id="course-remaining-C研究">10</span></span>
+                        </div>
+                        <div class="w-full bg-gray-200 rounded-full h-3">
+                            <div id="course-bar-C研究" class="progress-bar h-3" style="background-color: var(--color-primary); width: 0%;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 職稱人數儀表板 -->
+            <div class="lg:col-span-2 p-5 bg-white/40 rounded-xl shadow-lg">
+                <h3 class="text-lg font-bold text-gray-700 mb-2">依職稱報名人數儀表板</h3>
+                <div id="role-dashboard-content" class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <!-- 內容由 JS 動態生成 -->
+                </div>
+            </div>
+
+        </div>
+
+        <!-- 報名表單 -->
+        <form id="registration-form" class="space-y-6">
+            <h2 class="text-2xl font-bold text-gray-800 border-b pb-4 mb-4" style="color: var(--color-primary);">個人報名資料</h2>
+
+            <!-- 姓名 -->
+            <div>
+                <label for="姓名" class="block text-sm font-medium text-gray-700 mb-1">姓名</label>
+                <input type="text" id="姓名" name="姓名" required 
+                       class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white/70">
+            </div>
+
+            <!-- 電話 -->
+            <div>
+                <label for="電話" class="block text-sm font-medium text-gray-700 mb-1">電話</label>
+                <input type="tel" id="電話" name="電話" required 
+                       class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white/70">
+            </div>
+
+            <!-- 單位 -->
+            <div>
+                <label for="單位" class="block text-sm font-medium text-gray-700 mb-1">單位</label>
+                <input type="text" id="單位" name="單位" required 
+                       class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white/70">
+            </div>
+
+            <!-- 職稱選項 -->
+            <div>
+                <label for="職稱選項" class="block text-sm font-medium text-gray-700 mb-1">職稱選項</label>
+                <select id="職稱選項" name="職稱選項" required 
+                        class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white/70">
+                    <option value="" disabled selected>請選擇職稱</option>
+                    <option value="醫師">醫師</option>
+                    <option value="護理師">護理師</option>
+                    <option value="藥師">藥師</option>
+                    <option value="行政">行政</option>
+                </select>
+            </div>
+            
+            <!-- 課程選項 -->
+            <div>
+                <label for="課程選項" class="block text-sm font-medium text-gray-700 mb-1">課程選項</label>
+                <select id="課程選項" name="課程選項" required 
+                        class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white/70">
+                    <option value="" disabled selected>請選擇課程</option>
+                    <option value="A簡報">A 簡報 (限額10人)</option>
+                    <option value="B影片">B 影片 (限額10人)</option>
+                    <option value="C研究">C 研究 (限額10人)</option>
+                </select>
+            </div>
+
+            <!-- 提交按鈕 -->
+            <div>
+                <button type="submit" id="submit-button"
+                        class="w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-lg text-lg font-medium text-white transition duration-300 ease-in-out transform hover:scale-[1.01] hover:shadow-xl focus:outline-none focus:ring-4 focus:ring-offset-2"
+                        style="background-color: var(--color-primary); focus-ring-color: var(--color-accent);">
+                    送出報名
+                </button>
+            </div>
+
+            <!-- 狀態訊息 -->
+            <div id="status-message" class="text-center mt-4 font-bold h-6"></div>
+
+            <!-- 提示訊息 -->
+            <p class="text-xs text-center text-gray-500 mt-6">
+                **重要提醒：** 請將 JavaScript 中的 `GAS_URL` 替換為您的 Google Apps Script Web App URL。
+                本頁面使用 `Content-Type: text/plain` 傳輸 JSON 字串以確保跨域穩定性。
+            </p>
+        </form>
+    </div>
+
+</body>
+</html>
